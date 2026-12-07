@@ -128,6 +128,8 @@ class ChittiBot:
         self._stopping = False
         self._registered = False
         self._nick_attempt = 0
+        self._last_reclaim = 0.0
+        self._last_identify = 0.0
         self._retry_hint = 0.0
         self._whois: Dict[str, dict] = {}
         self._auth_cache: Dict[str, Tuple[str, float]] = {}
@@ -356,9 +358,8 @@ class ChittiBot:
                     log.warning("IRC registration timed out, dropping the connection")
                     self._writer.close()          # the read loop then reconnects
                 continue
+            self._reclaim_nick()
             if ticks % 2 == 0:
-                if not self._is_me(self.cfg.nick):
-                    self._raw(f"NICK {self.cfg.nick}")
                 for ch in self._desired_channels():
                     if ch not in self.joined:
                         self._raw(f"JOIN {ch}")
@@ -390,12 +391,54 @@ class ChittiBot:
         log.info("Connected to IRC as %s", self.current_nick)
         if self.cfg.user_modes:
             self._raw(f"MODE {self.current_nick} {self.cfg.user_modes}")
-        if self.cfg.nickserv_password:
-            self._raw(f"PRIVMSG {self.cfg.services_nick} :IDENTIFY {self.cfg.nickserv_password}")
+        self._last_reclaim = self._last_identify = 0.0
+        if self._is_me(self.cfg.nick):
+            self._identify()
+        else:
+            self._reclaim_nick()
         self.services_present = None
         self._raw(f"WHOIS {self.cfg.services_nick}")
         for ch in self._desired_channels():
             self._raw(f"JOIN {ch}")
+
+    # ---- keeping the real nickname
+    def _identify(self) -> None:
+        """Log in to NickServ for the real nickname (needs the password)."""
+        if not self.cfg.nickserv_password or not self._is_me(self.cfg.nick):
+            return
+        now = time.monotonic()
+        if now - self._last_identify < 20:
+            return
+        self._last_identify = now
+        self._raw(f"PRIVMSG {self.cfg.services_nick} :IDENTIFY {self.cfg.nickserv_password}")
+        log.info("Identifying to %s as %s", self.cfg.services_nick, self.cfg.nick)
+
+    def _reclaim_nick(self, force: bool = False) -> None:
+        """Whatever nickname we ended up with, go back to the real one. With a
+        NickServ password, an old copy still holding the name is kicked off first."""
+        if not self._registered or self._is_me(self.cfg.nick):
+            return
+        now = time.monotonic()
+        if not force and now - self._last_reclaim < 15:
+            return
+        self._last_reclaim = now
+        want, pw = self.cfg.nick, self.cfg.nickserv_password
+        if pw and not force:
+            # Different networks use different words for this; unknown ones are ignored.
+            self._raw(f"PRIVMSG {self.cfg.services_nick} :RECOVER {want} {pw}")
+            self._raw(f"PRIVMSG {self.cfg.services_nick} :GHOST {want} {pw}")
+        self._raw(f"NICK {want}")
+        log.info("Using %s for now, trying to get %s back", self.current_nick, want)
+
+    def _on_NOTICE(self, prefix, params):
+        """NickServ asking us to prove who we are -> identify again."""
+        if len(params) < 2 or not prefix:
+            return
+        if irc_lower(prefix.split("!", 1)[0]) != irc_lower(self.cfg.services_nick):
+            return
+        low = params[1].lower()
+        if "identify" in low and ("registered" in low or "please" in low):
+            self._identify()
 
     def _nick_taken(self, prefix, params):
         if len(params) > 1 and params[1][:1] in "#&":
@@ -476,6 +519,8 @@ class ChittiBot:
 
     def _on_QUIT(self, prefix, params):
         key = irc_lower(prefix.split("!", 1)[0])
+        if key == irc_lower(self.cfg.nick):
+            self._reclaim_nick(force=True)            # the name just became free
         self._auth_cache.pop(key, None)
         for st in self._states.values():
             st.users.discard(key)
@@ -490,7 +535,14 @@ class ChittiBot:
             self.current_nick = new
             self._rebuild_detector()
             log.info("My nickname is now %s", new)
+            if self._is_me(self.cfg.nick):
+                self._identify()
+            else:
+                self._last_identify = 0.0
+                self._reclaim_nick()                  # renamed by the network: go back
             return
+        if irc_lower(old) == irc_lower(self.cfg.nick) and irc_lower(new) != irc_lower(old):
+            self._reclaim_nick(force=True)            # the name just became free
         for st in self._states.values():
             if irc_lower(old) in st.users:
                 st.users.discard(irc_lower(old))

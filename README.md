@@ -249,7 +249,12 @@ stays silent instead.
   connection.
 * Pings the server every minute; a silent link is dropped and re-opened.
 * If `Chitti` is taken it uses `Chitti_`, `Chitti__`, … without
-  disconnecting, and keeps trying to get the real nickname back.
+  disconnecting, and keeps trying to get the real nickname back: every minute,
+  the moment the holder leaves, and straight away if the network renames it.
+* **NickServ password:** type it on the last line of `nickserv_password.txt`
+  (keep the repository private) or set `NICKSERV_PASSWORD` in Render. With it,
+  Chitti kicks an old copy off its name (`RECOVER` / `GHOST`), switches back to
+  `Chitti` and identifies. It identifies again whenever NickServ asks.
 * Rejoins after a kick and retries channels it could not join.
 * Outgoing lines are paced so the server never sees a flood; long replies are
   shortened and split safely (emoji and other UTF-8 included).

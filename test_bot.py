@@ -395,3 +395,46 @@ def test_repeated_identical_message_is_not_answered_twice(tmp_path):
             await r.settle(0.4)
             assert len(r.ai.calls) == 1 and r.server.privmsgs() == ["hi Bob"]
     run(go())
+
+
+def test_takes_real_nick_back_with_password_and_identifies(tmp_path):
+    async def go():
+        server = FakeIRCServer(taken_nicks=["chitti"], nick_password="s3cret",
+                               identified=["starboy", "sasha", "antonio"])
+        async with Rig(tmp_path, server=server, nickserv_password="s3cret") as r:
+            assert await server.wait_for(lambda: r.bot.current_nick == "Chitti")
+            assert await server.wait_for(
+                lambda: "PRIVMSG NickServ :IDENTIFY s3cret" in server.received)
+            # never identifies while still on the spare name
+            first = server.received.index("PRIVMSG NickServ :IDENTIFY s3cret")
+            assert "NICK Chitti" in server.received[1:first]
+    run(go())
+
+
+def test_goes_back_to_chitti_when_renamed_by_the_network(tmp_path):
+    async def go():
+        async with Rig(tmp_path, nickserv_password="s3cret") as r:
+            assert r.bot.current_nick == "Chitti"
+            before = len(r.server.received)
+            r.server.send(":Chitti!u@h NICK Guest4821")
+            r.server.nick = "Guest4821"
+            assert await r.server.wait_for(lambda: "NICK Chitti" in r.server.received[before:])
+            assert "PRIVMSG NickServ :RECOVER Chitti s3cret" in r.server.received[before:]
+            assert r.bot.current_nick == "Guest4821"
+            r.server.send(":Guest4821!u@h NICK Chitti")
+            assert await r.server.wait_for(
+                lambda: "PRIVMSG NickServ :IDENTIFY s3cret" in r.server.received[before:])
+            assert r.bot.current_nick == "Chitti"
+    run(go())
+
+
+def test_grabs_the_nick_the_moment_its_holder_leaves(tmp_path):
+    async def go():
+        server = FakeIRCServer(taken_nicks=["chitti"],
+                               identified=["starboy", "sasha", "antonio"])
+        async with Rig(tmp_path, server=server) as r:
+            assert r.bot.current_nick == "Chitti_"
+            server.taken.discard("chitti")
+            server.send(":Chitti!u@h QUIT :bye")
+            assert await server.wait_for(lambda: r.bot.current_nick == "Chitti")
+    run(go())

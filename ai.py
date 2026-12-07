@@ -57,6 +57,7 @@ class AIClient:
         self._client: Optional[httpx.AsyncClient] = None
         self._sleep = sleep
         self._use_completion_tokens = False
+        self._more_room = False
         self._send_temperature = True
         self.last_ok: Optional[float] = None
         self.last_error: Optional[str] = None
@@ -89,7 +90,7 @@ class AIClient:
                          {"role": "user", "content": user}],
         }
         key = "max_completion_tokens" if self._use_completion_tokens else "max_tokens"
-        payload[key] = self.cfg.ai_max_tokens
+        payload[key] = self.cfg.ai_max_tokens * (8 if self._more_room else 1)
         if self._send_temperature:
             payload["temperature"] = self.cfg.ai_temperature
         return payload
@@ -156,6 +157,12 @@ class AIClient:
                     if isinstance(text, str) and text.strip():
                         self.last_ok = time.time()
                         return text.strip()
+                    if not self._more_room:
+                        # "Thinking" models can use up the whole budget before
+                        # writing a word: give them more room and ask again.
+                        self._more_room = True
+                        log.warning("AI gave an empty reply; allowing longer answers from now on")
+                        continue
                     kind, detail = "empty", "provider returned an empty reply"
                 elif code in (401, 403):
                     raise self._fail("auth", f"HTTP {code}: check AI_API_KEY. {body}")

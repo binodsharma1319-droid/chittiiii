@@ -273,3 +273,17 @@ def test_groq_is_default_and_groq_key_overrides_openai_settings(monkeypatch):
     # Another provider's key keeps whatever was configured.
     monkeypatch.setenv("AI_API_KEY", "sk-example")
     assert Config.from_env().ai_base_url == "https://api.openai.com/v1"
+
+
+def test_nick_password_comes_from_the_file_when_no_env(tmp_path, monkeypatch):
+    import config
+    monkeypatch.delenv("NICKSERV_PASSWORD", raising=False)
+    f = tmp_path / "nickserv_password.txt"
+    monkeypatch.setattr(config, "NICK_PASSWORD_FILE", str(f))
+    assert config.Config.from_env().nickserv_password == ""          # no file
+    f.write_text("# note\nPUT_PASSWORD_HERE\n")
+    assert config.Config.from_env().nickserv_password == ""          # not filled in
+    f.write_text("# note\n\n  s3cret  \n")
+    assert config.Config.from_env().nickserv_password == "s3cret"
+    monkeypatch.setenv("NICKSERV_PASSWORD", "from-env")
+    assert config.Config.from_env().nickserv_password == "from-env"

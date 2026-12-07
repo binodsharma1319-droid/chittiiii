@@ -10,7 +10,8 @@ from storage import Storage
 
 
 class FakeIRCServer:
-    def __init__(self, taken_nicks=(), identified=(), services=True):
+    def __init__(self, taken_nicks=(), identified=(), services=True, nick_password=None):
+        self.nick_password = nick_password
         self.taken = {n.lower() for n in taken_nicks}
         self.identified = {n.lower() for n in identified}
         self.services = services
@@ -60,7 +61,14 @@ class FakeIRCServer:
                     if rest.lower() in self.taken:
                         self.send(f":srv 433 * {rest} :Nickname is already in use")
                     else:
+                        if getattr(writer, "_welcomed", False) and nick != rest:
+                            self.send(f":{nick}!u@h NICK {rest}")
                         nick = self.nick = rest
+                elif cmd == "PRIVMSG" and rest.lower().startswith("nickserv :"):
+                    words = rest.split(" :", 1)[1].split()
+                    if (len(words) == 3 and words[0] in ("GHOST", "RECOVER")
+                            and self.nick_password and words[2] == self.nick_password):
+                        self.taken.discard(words[1].lower())
                 elif cmd == "USER" or (cmd == "NICK" and nick and "USER" in
                                        " ".join(self.received[-4:])):
                     pass

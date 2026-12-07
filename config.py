@@ -30,6 +30,27 @@ WELCOME_MESSAGES = [
 AI_FALLBACK_MESSAGE = "Ahh, wait, wait, wait… my brain just froze :)"
 
 
+NICK_PASSWORD_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                  "nickserv_password.txt")
+
+
+def _nick_password() -> str:
+    """NICKSERV_PASSWORD from the environment, else the first real line of
+    nickserv_password.txt (lines starting with # are notes)."""
+    value = os.environ.get("NICKSERV_PASSWORD", "").strip()
+    if value:
+        return value
+    try:
+        with open(NICK_PASSWORD_FILE, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    return "" if line == "PUT_PASSWORD_HERE" else line
+    except OSError:
+        pass
+    return ""
+
+
 def _s(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
@@ -73,7 +94,7 @@ class Config:
     nick: str = "Chitti"
     username: str = "Chitti"
     realname: str = "Chitti"
-    nickserv_password: str = ""       # optional: identify Chitti's own nick
+    nickserv_password: str = ""       # NICKSERV_PASSWORD or nickserv_password.txt
     user_modes: str = "+B"            # marks Chitti as a bot (IRC etiquette)
     main_channel: str = "#netcafe"
     channels: List[str] = field(
@@ -172,7 +193,7 @@ class Config:
             nick=_s("IRC_NICKNAME", d.nick),
             username=_s("IRC_USERNAME", d.username),
             realname=_s("IRC_REALNAME", d.realname),
-            nickserv_password=_s("NICKSERV_PASSWORD"),
+            nickserv_password=_nick_password(),
             user_modes=_s("IRC_USER_MODES", d.user_modes),
             main_channel=_s("MAIN_CHANNEL", d.main_channel),
             channels=_l("IRC_CHANNELS", d.channels),
