@@ -1,0 +1,6 @@
+Flask>=3.0,<4
+gunicorn>=22,<24
+httpx>=0.27,<1
+python-dotenv>=1.0,<2
+# Only used when DATABASE_URL is set (optional Postgres storage).
+psycopg[binary]>=3.2,<4

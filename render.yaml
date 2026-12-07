@@ -1,0 +1,32 @@
+# Render Blueprint. In Render: New > Blueprint > pick this repository.
+services:
+  - type: web
+    name: chitti-irc-bot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app -c gunicorn.conf.py
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      # Secrets: Render asks for these when the blueprint is created.
+      - key: AI_API_KEY
+        sync: false
+      - key: IRC_SERVER_PASSWORD
+        sync: false
+      # Optional: a Postgres connection string so !activate / !actas settings
+      # survive restarts on the free plan (see README, "Persistent settings").
+      - key: DATABASE_URL
+        sync: false
+      - key: AI_BASE_URL
+        value: https://api.openai.com/v1
+      - key: AI_MODEL
+        value: gpt-4o-mini
+    # On a paid plan you can use a disk instead of DATABASE_URL:
+    # disk:
+    #   name: chitti-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # ...and add the env var DATA_DIR=/var/data
