@@ -21,9 +21,9 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: AI_BASE_URL
-        value: https://api.openai.com/v1
+        value: https://api.groq.com/openai/v1
       - key: AI_MODEL
-        value: gpt-4o-mini
+        value: llama-3.3-70b-versatile
     # On a paid plan you can use a disk instead of DATABASE_URL:
     # disk:
     #   name: chitti-data

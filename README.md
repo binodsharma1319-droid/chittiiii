@@ -48,13 +48,16 @@ AI_API_KEY=YOUR_API_KEY_HERE
 * **On your own computer:** copy `.env.example` to `.env` and replace
   `YOUR_API_KEY_HERE`.
 
-Any OpenAI-compatible provider works. Pick it with two more variables:
+**Groq is built in as the default** (`https://api.groq.com/openai/v1`, model
+`llama-3.3-70b-versatile`), so with a Groq key (`gsk_...`) you only need
+`AI_API_KEY` and nothing else. To use another OpenAI-compatible provider, set
+two more variables:
 
 | Provider | `AI_BASE_URL` | Example `AI_MODEL` |
 |---|---|---|
-| OpenAI (default) | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| Groq (default) | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
 | OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` |
-| Groq | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
 
 Check your provider's site for its current model names.
 

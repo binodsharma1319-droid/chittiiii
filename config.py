@@ -130,8 +130,8 @@ class Config:
 
     # --- AI provider (any OpenAI-compatible API) ---------------------------
     ai_api_key: str = ""
-    ai_base_url: str = "https://api.openai.com/v1"
-    ai_model: str = "gpt-4o-mini"
+    ai_base_url: str = "https://api.groq.com/openai/v1"
+    ai_model: str = "llama-3.3-70b-versatile"
     ai_timeout: float = 20.0
     ai_max_tokens: int = 160
     ai_temperature: float = 0.8
@@ -153,6 +153,16 @@ class Config:
     @classmethod
     def from_env(cls) -> "Config":
         d = cls()
+        key = _s("AI_API_KEY")
+        base_url = _s("AI_BASE_URL", d.ai_base_url).rstrip("/")
+        model = _s("AI_MODEL", d.ai_model)
+        # A Groq key ("gsk_...") only works on Groq. If the settings still point
+        # at OpenAI, quietly use Groq so the bot works without extra setup.
+        if key.startswith("gsk_"):
+            if "api.openai.com" in base_url:
+                base_url = d.ai_base_url
+            if model.lower().startswith(("gpt-", "o1", "o3", "o4")):
+                model = d.ai_model
         return cls(
             irc_host=_s("IRC_SERVER", d.irc_host),
             irc_port=_i("IRC_PORT", d.irc_port),
@@ -203,9 +213,9 @@ class Config:
             memory_max_messages=_i("MEMORY_MAX_MESSAGES", d.memory_max_messages),
             context_messages=_i("CONTEXT_MAX_MESSAGES", d.context_messages),
             context_chars=_i("CONTEXT_MAX_CHARS", d.context_chars),
-            ai_api_key=_s("AI_API_KEY"),
-            ai_base_url=_s("AI_BASE_URL", d.ai_base_url).rstrip("/"),
-            ai_model=_s("AI_MODEL", d.ai_model),
+            ai_api_key=key,
+            ai_base_url=base_url,
+            ai_model=model,
             ai_timeout=_f("AI_TIMEOUT", d.ai_timeout),
             ai_max_tokens=_i("AI_MAX_TOKENS", d.ai_max_tokens),
             ai_temperature=_f("AI_TEMPERATURE", d.ai_temperature),
