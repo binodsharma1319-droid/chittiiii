@@ -21,10 +21,38 @@ class AIError(Exception):
         self.kind = kind
 
 
+# Model ids that are not chat models (speech, safety filters, embeddings...).
+_NOT_CHAT = ("whisper", "tts", "guard", "embed", "moderation", "speech",
+             "transcri", "playai", "orpheus", "audio", "image", "rerank")
+# Best fit first: quick, chatty models before slower "thinking" ones.
+_PREFERRED = ("llama-3.3-70b", "70b-versatile", "versatile", "llama-4", "llama-3",
+              "llama", "kimi", "gemma", "mistral", "mixtral", "gpt-4o-mini",
+              "gpt-oss-20b", "gpt-oss", "qwen", "deepseek", "compound")
+
+
+def choose_model(ids, exclude: str = "") -> Optional[str]:
+    """Pick the most suitable chat model from the provider's own list."""
+    usable = [m for m in ids
+              if isinstance(m, str) and m and m != exclude
+              and not any(bad in m.lower() for bad in _NOT_CHAT)]
+    if not usable:
+        return None
+
+    def rank(model: str):
+        low = model.lower()
+        for i, want in enumerate(_PREFERRED):
+            if want in low:
+                return (i, len(model), model)
+        return (len(_PREFERRED), len(model), model)
+    return sorted(usable, key=rank)[0]
+
+
 class AIClient:
     def __init__(self, cfg, transport: Optional[httpx.AsyncBaseTransport] = None,
                  sleep=asyncio.sleep):
         self.cfg = cfg
+        self.model = cfg.ai_model     # replaced automatically if the provider drops it
+        self._model_lookup_at = 0.0
         self._transport = transport
         self._client: Optional[httpx.AsyncClient] = None
         self._sleep = sleep
@@ -40,7 +68,7 @@ class AIClient:
         return bool(key) and key != "YOUR_API_KEY_HERE"
 
     def status(self) -> Dict[str, Any]:
-        return {"configured": self.configured, "model": self.cfg.ai_model,
+        return {"configured": self.configured, "model": self.model,
                 "last_ok": self.last_ok, "last_error": self.last_error,
                 "last_error_at": self.last_error_at}
 
@@ -56,7 +84,7 @@ class AIClient:
 
     def _payload(self, system: str, user: str) -> Dict[str, Any]:
         payload: Dict[str, Any] = {
-            "model": self.cfg.ai_model,
+            "model": self.model,
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": user}],
         }
@@ -65,6 +93,35 @@ class AIClient:
         if self._send_temperature:
             payload["temperature"] = self.cfg.ai_temperature
         return payload
+
+    async def _switch_model(self, headers: Dict[str, str]) -> bool:
+        """The provider no longer offers our model: ask which ones it has and
+        move to the best one. Returns True when a new model was chosen."""
+        now = time.time()
+        if now - self._model_lookup_at < 300:      # at most one lookup per 5 min
+            return False
+        self._model_lookup_at = now
+        try:
+            resp = await self._client.get(f"{self.cfg.ai_base_url}/models",
+                                          headers=headers)
+            if resp.status_code != 200:
+                log.warning("Could not list AI models (HTTP %s)", resp.status_code)
+                return False
+            data = resp.json()
+            items = data.get("data", data) if isinstance(data, dict) else data
+            ids = [m.get("id") for m in items
+                   if isinstance(m, dict) and m.get("active", True)]
+        except Exception as exc:
+            log.warning("Could not list AI models: %s", self._redact(repr(exc))[:200])
+            return False
+        new = choose_model(ids, exclude=self.model)
+        if not new:
+            log.warning("The AI provider lists no usable chat model")
+            return False
+        log.warning("AI model '%s' is not available on this account; "
+                    "switching to '%s'", self.model, new)
+        self.model = new
+        return True
 
     async def complete(self, system: str, user: str) -> str:
         if not self.configured:
@@ -103,6 +160,8 @@ class AIClient:
                 elif code in (401, 403):
                     raise self._fail("auth", f"HTTP {code}: check AI_API_KEY. {body}")
                 elif code == 404:
+                    if "model" in body.lower() and await self._switch_model(headers):
+                        continue
                     raise self._fail("not_found",
                                      f"HTTP 404: check AI_BASE_URL and AI_MODEL. {body}")
                 elif code == 400:

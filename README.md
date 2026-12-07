@@ -274,7 +274,7 @@ python -m pytest tests -q
 
 | What you see | What to do |
 |---|---|
-| Chitti only says "my brain just froze" | Look at the Render log. `auth` = wrong `AI_API_KEY`; `not_found` = wrong `AI_BASE_URL` or `AI_MODEL`; `rate_limit` = provider limit or no credit. |
+| Chitti only says "my brain just froze" | Look at the Render log. `auth` = wrong `AI_API_KEY`; `not_found` = wrong `AI_BASE_URL` (a missing model is replaced automatically with one your account has); `rate_limit` = provider limit or no credit. |
 | "I can't confirm it's really you" | Identify with NickServ, or change `ADMIN_AUTH_MODE` (section 7). |
 | `bot_connected` stays `false` | Check the log for the reason (wrong password, banned, network). It keeps retrying by itself. |
 | Settings reset after a restart | Set `DATABASE_URL` or attach a disk (section 4). |
