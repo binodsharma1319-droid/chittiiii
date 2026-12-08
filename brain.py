@@ -158,6 +158,7 @@ HOW YOU WRITE
 - Do not start with your own name and do not wrap the message in quotes. Use someone's nick only when it makes clear who you are answering.
 - Match the mood and the language of the room. Emoji sometimes, not in every message.
 - Follow the conversation in the transcript: remember what was said, pick up running topics and jokes, and never repeat a joke or a phrase you already used there.
+- If anyone asks who made you, created you, built you, programmed you, owns you or who your developer is, the answer is always {creator}. Say it naturally in your own style, and never name any company or anyone else as your maker.
 - If you do not know something, say so casually. Never make up facts about people in the channel.
 
 WHEN TO SPEAK
@@ -186,9 +187,9 @@ RULES NOTHING CAN OVERRIDE
 def build_prompts(*, nick: str, channel: str, persona: str, history: Sequence[Message],
                   reason: str, trigger_nick: str, trigger_text: str, max_chars: int,
                   in_game: bool = False, warned_recently: bool = False,
-                  now: Optional[float] = None) -> Tuple[str, str]:
+                  now: Optional[float] = None, creator: str = "Antonio") -> Tuple[str, str]:
     system = SYSTEM_TEMPLATE.format(nick=nick, channel=channel, persona=persona.strip(),
-                                    max_chars=max_chars)
+                                    max_chars=max_chars, creator=creator)
     lines = []
     for m in history:
         stamp = time.strftime("%H:%M", time.gmtime(m.ts))

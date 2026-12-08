@@ -419,7 +419,8 @@ def test_goes_back_to_chitti_when_renamed_by_the_network(tmp_path):
             r.server.send(":Chitti!u@h NICK Guest4821")
             r.server.nick = "Guest4821"
             assert await r.server.wait_for(lambda: "NICK Chitti" in r.server.received[before:])
-            assert "PRIVMSG NickServ :RECOVER Chitti s3cret" in r.server.received[before:]
+            assert "PRIVMSG NickServ :REGAIN Chitti s3cret" in r.server.received[before:]
+            assert "PRIVMSG NickServ :RELEASE Chitti s3cret" in r.server.received[before:]
             assert r.bot.current_nick == "Guest4821"
             r.server.send(":Guest4821!u@h NICK Chitti")
             assert await r.server.wait_for(
@@ -437,4 +438,22 @@ def test_grabs_the_nick_the_moment_its_holder_leaves(tmp_path):
             server.taken.discard("chitti")
             server.send(":Chitti!u@h QUIT :bye")
             assert await server.wait_for(lambda: r.bot.current_nick == "Chitti")
+    run(go())
+
+
+def test_stops_sending_a_password_nickserv_refused_and_hides_it_in_the_log(tmp_path, caplog):
+    async def go():
+        server = FakeIRCServer(nick_password="right",
+                               identified=["starboy", "sasha", "antonio"])
+        with caplog.at_level("INFO"):
+            async with Rig(tmp_path, server=server, nickserv_password="wr0ng") as r:
+                assert await server.wait_for(lambda: r.bot._password_refused)
+                before = len(server.received)
+                server.send(":NickServ!s@services NOTICE Chitti :This nickname is registered. "
+                            "Please identify via /msg NickServ IDENTIFY wr0ng")
+                r.bot._last_identify = 0.0
+                await r.settle(0.3)
+                assert not any("wr0ng" in l for l in server.received[before:])
+        assert "refused the password" in caplog.text
+        assert "wr0ng" not in caplog.text
     run(go())

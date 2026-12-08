@@ -287,3 +287,14 @@ def test_nick_password_comes_from_the_file_when_no_env(tmp_path, monkeypatch):
     assert config.Config.from_env().nickserv_password == "s3cret"
     monkeypatch.setenv("NICKSERV_PASSWORD", "from-env")
     assert config.Config.from_env().nickserv_password == "from-env"
+
+
+def test_prompt_says_antonio_made_chitti():
+    system, _ = build_prompts(nick="Chitti", channel="#netcafe", persona="friendly",
+                              history=[], reason="strong", trigger_nick="Bob",
+                              trigger_text="Chitti who created you?", max_chars=300)
+    assert "who made you" in system and "always Antonio" in system
+    system, _ = build_prompts(nick="Chitti", channel="#netcafe", persona="friendly",
+                              history=[], reason="strong", trigger_nick="Bob",
+                              trigger_text="x", max_chars=300, creator="Maria")
+    assert "always Maria" in system and "Antonio" not in system

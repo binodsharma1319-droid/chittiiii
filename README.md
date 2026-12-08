@@ -253,8 +253,13 @@ stays silent instead.
   the moment the holder leaves, and straight away if the network renames it.
 * **NickServ password:** type it on the last line of `nickserv_password.txt`
   (keep the repository private) or set `NICKSERV_PASSWORD` in Render. With it,
-  Chitti kicks an old copy off its name (`RECOVER` / `GHOST`), switches back to
-  `Chitti` and identifies. It identifies again whenever NickServ asks.
+  Chitti frees its name and removes an old copy (`RELEASE` / `REGAIN`, the
+  commands HybridIRC's NickServ has), switches back to `Chitti` and identifies.
+  It identifies again whenever NickServ asks. NickServ's answers appear in the
+  log with the password hidden; if NickServ refuses the password, Chitti stops
+  sending it until you fix the file and redeploy.
+* **Who made Chitti:** asked who created or developed it, Chitti answers
+  "Antonio" (`CREATOR_NAME` changes the name).
 * Rejoins after a kick and retries channels it could not join.
 * Outgoing lines are paced so the server never sees a flood; long replies are
   shortened and split safely (emoji and other UTF-8 included).

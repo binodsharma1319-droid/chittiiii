@@ -109,6 +109,9 @@ class Config:
     admin_accounts: List[str] = field(default_factory=list)   # default: same as admins
     admin_hostmasks: List[str] = field(default_factory=list)  # e.g. Starboy!*@*.example.com
     services_nick: str = "NickServ"
+    # NickServ commands tried (with the password) to win the real nickname back.
+    nick_reclaim_commands: List[str] = field(default_factory=lambda: ["RELEASE", "REGAIN"])
+    creator_name: str = "Antonio"     # the answer to "who made you?"
     ignored_nicks: List[str] = field(default_factory=lambda: [
         "HybridIRC", "[Magical-Fairy]", "[Youtube]", "[MrLogger]",
         "Zugzwang", "habibi", "[ChiefOper]", "[DrUno]"])
@@ -194,6 +197,9 @@ class Config:
             username=_s("IRC_USERNAME", d.username),
             realname=_s("IRC_REALNAME", d.realname),
             nickserv_password=_nick_password(),
+            nick_reclaim_commands=[c.upper() for c in
+                                   _l("NICK_RECLAIM_COMMANDS", d.nick_reclaim_commands)],
+            creator_name=_s("CREATOR_NAME", d.creator_name),
             user_modes=_s("IRC_USER_MODES", d.user_modes),
             main_channel=_s("MAIN_CHANNEL", d.main_channel),
             channels=_l("IRC_CHANNELS", d.channels),

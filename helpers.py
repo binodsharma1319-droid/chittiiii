@@ -66,7 +66,11 @@ class FakeIRCServer:
                         nick = self.nick = rest
                 elif cmd == "PRIVMSG" and rest.lower().startswith("nickserv :"):
                     words = rest.split(" :", 1)[1].split()
-                    if (len(words) == 3 and words[0] in ("GHOST", "RECOVER")
+                    if words and words[0] in ("RELEASE", "REGAIN", "IDENTIFY") \
+                            and self.nick_password and words[-1] != self.nick_password:
+                        self.send(f":NickServ!s@services NOTICE {nick} :Invalid password "
+                                  f"for \x02Chitti\x02.")
+                    elif (len(words) == 3 and words[0] in ("RELEASE", "REGAIN")
                             and self.nick_password and words[2] == self.nick_password):
                         self.taken.discard(words[1].lower())
                 elif cmd == "USER" or (cmd == "NICK" and nick and "USER" in

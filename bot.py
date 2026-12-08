@@ -91,6 +91,11 @@ class ChannelState:
     bot_texts: Deque[str] = field(default_factory=lambda: deque(maxlen=12))
 
 
+# What NickServ (Atheme, Anope and friends) says when a password is wrong.
+PASSWORD_REFUSED_HINTS = ("invalid password", "password incorrect", "incorrect password",
+                          "wrong password", "authentication failed", "bad password")
+
+
 class ChittiBot:
     def __init__(self, cfg: Config, storage, ai=None, clock=time.time):
         self.cfg = cfg
@@ -130,6 +135,7 @@ class ChittiBot:
         self._nick_attempt = 0
         self._last_reclaim = 0.0
         self._last_identify = 0.0
+        self._password_refused = False   # NickServ said the password is wrong
         self._retry_hint = 0.0
         self._whois: Dict[str, dict] = {}
         self._auth_cache: Dict[str, Tuple[str, float]] = {}
@@ -406,6 +412,8 @@ class ChittiBot:
         """Log in to NickServ for the real nickname (needs the password)."""
         if not self.cfg.nickserv_password or not self._is_me(self.cfg.nick):
             return
+        if self._password_refused:
+            return
         now = time.monotonic()
         if now - self._last_identify < 20:
             return
@@ -423,10 +431,11 @@ class ChittiBot:
             return
         self._last_reclaim = now
         want, pw = self.cfg.nick, self.cfg.nickserv_password
-        if pw and not force:
-            # Different networks use different words for this; unknown ones are ignored.
-            self._raw(f"PRIVMSG {self.cfg.services_nick} :RECOVER {want} {pw}")
-            self._raw(f"PRIVMSG {self.cfg.services_nick} :GHOST {want} {pw}")
+        if pw and not force and not self._password_refused:
+            # RELEASE frees a name the network is holding; REGAIN removes an old
+            # copy and renames us. Commands a network does not know are ignored.
+            for word in self.cfg.nick_reclaim_commands:
+                self._raw(f"PRIVMSG {self.cfg.services_nick} :{word} {want} {pw}")
         self._raw(f"NICK {want}")
         log.info("Using %s for now, trying to get %s back", self.current_nick, want)
 
@@ -436,7 +445,19 @@ class ChittiBot:
             return
         if irc_lower(prefix.split("!", 1)[0]) != irc_lower(self.cfg.services_nick):
             return
-        low = params[1].lower()
+        text = strip_formatting(params[1])
+        pw = self.cfg.nickserv_password
+        if pw:
+            text = text.replace(pw, "****")           # never let the password reach the log
+        log.info("%s says: %s", self.cfg.services_nick, text)
+        low = text.lower()
+        if pw and any(k in low for k in PASSWORD_REFUSED_HINTS):
+            if not self._password_refused:
+                log.error("%s refused the password. Fix nickserv_password.txt (or "
+                          "NICKSERV_PASSWORD) and redeploy; not sending it again until then.",
+                          self.cfg.services_nick)
+            self._password_refused = True
+            return
         if "identify" in low and ("registered" in low or "please" in low):
             self._identify()
 
@@ -765,7 +786,8 @@ class ChittiBot:
             persona=self.persona or DEFAULT_PERSONALITY, history=history,
             reason=cand.reason, trigger_nick=cand.nick, trigger_text=cand.text,
             max_chars=cfg.max_response_chars, in_game=now < st.game_until,
-            warned_recently=now - st.last_warn_ts < cfg.moderation_cooldown, now=now)
+            warned_recently=now - st.last_warn_ts < cfg.moderation_cooldown, now=now,
+            creator=cfg.creator_name)
         try:
             async with self._ai_sem:
                 raw = await self.ai.complete(system, user)
